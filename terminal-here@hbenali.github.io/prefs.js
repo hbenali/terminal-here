@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
@@ -25,8 +26,12 @@ export default class TerminalHerePreferences extends ExtensionPreferences {
         });
         shortcut.connect('apply', () => {
             const text = shortcut.get_text().trim();
-            const [ok, key] = Gtk.accelerator_parse(text);
-            if (ok && key !== 0) {
+            const [ok, key, mods] = Gtk.accelerator_parse(text);
+            // A plain key such as "t" (or Shift+t) would be grabbed everywhere and could no
+            // longer be typed: ask for a real modifier, except for function keys.
+            const fKey = key >= Gdk.KEY_F1 && key <= Gdk.KEY_F35;
+            const modifiers = mods & ~Gdk.ModifierType.SHIFT_MASK;
+            if (ok && key !== 0 && (modifiers !== 0 || fKey)) {
                 settings.set_strv('shortcut', [text]);
                 shortcut.remove_css_class('error');
             } else {
@@ -44,7 +49,7 @@ export default class TerminalHerePreferences extends ExtensionPreferences {
         group.add(terminal);
 
         const fallback = new Adw.EntryRow({
-            title: 'Fallback directory (empty = home)',
+            title: 'Fallback directory (empty = home, ~/ allowed)',
             text: settings.get_string('fallback-directory'),
             show_apply_button: true,
         });

@@ -85,30 +85,41 @@ export async function snapshot(cancellable = null) {
 
 /** The root pid and everything below it. */
 export function descendants(procs, root) {
+    return walk(procs, root, () => false);
+}
+
+/** Pids reachable from root, not descending below the pids for which stop(pid) is true. */
+function walk(procs, root, stop) {
     const kids = new Map();
     for (const p of procs.values()) {
         if (!kids.has(p.ppid))
             kids.set(p.ppid, []);
         kids.get(p.ppid).push(p.pid);
     }
-    const out = [];
+    const seen = new Set();
     const stack = [root];
     while (stack.length) {
         const pid = stack.pop();
-        if (out.includes(pid))
+        if (seen.has(pid))
             continue;
-        out.push(pid);
-        stack.push(...(kids.get(pid) ?? []));
+        seen.add(pid);
+        if (!stop(pid))
+            stack.push(...(kids.get(pid) ?? []));
     }
-    return out;
+    return [...seen];
 }
 
-/** Shells below a window process: session leaders that own a tty (one per terminal tab). */
+/**
+ * Shells below a window process: session leaders that own a tty (one per terminal tab).
+ * Only the outermost ones: a program in a tab that opens its own pty (sudo, script...)
+ * creates a nested session leader that belongs to that tab's shell.
+ */
 export function shellsUnder(procs, root) {
-    return descendants(procs, root).filter(pid => {
+    const isShell = pid => {
         const p = procs.get(pid);
-        return p && p.pid === p.sid && p.tty !== 0;
-    });
+        return p !== undefined && p.pid === p.sid && p.tty !== 0;
+    };
+    return walk(procs, root, isShell).filter(isShell);
 }
 
 /** Working directory of a process (the target of /proc/PID/cwd), or null. */
@@ -122,6 +133,13 @@ export async function cwdOf(pid, cancellable = null) {
             throw e;
         return null;
     }
+}
+
+/** "~" or "~/..." expanded against home; anything else unchanged. */
+export function expandHome(path, home) {
+    if (path === '~')
+        return home;
+    return path.startsWith('~/') ? `${home}${path.slice(1)}` : path;
 }
 
 /** True if path exists and is a directory. */

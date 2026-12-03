@@ -6,30 +6,34 @@ directory of the terminal you are in**.
 Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> (configurable):
 
 - a terminal is focused: a new terminal of the same kind opens in that terminal's working directory;
-- anything else is focused: your default terminal opens in your home directory.
+- anything else is focused: your default terminal opens in your home directory (configurable).
 
 ## How it works
 
 The extension owns the shortcut, so it knows which window has focus. For a terminal window it
 finds the shells below the window's process in `/proc` and reads the shell's working directory
-(`/proc/PID/cwd`). No shell setup is needed when the window holds a single terminal, which is always
-the case for terminals that run one process per window (kitty, Alacritty, WezTerm, foot, xterm...).
+(`/proc/PID/cwd`). No shell setup is needed when the window holds a single shell. A program in that
+shell that opens its own pty (`sudo`, `script`) does not count as a second shell.
 
-Terminals that host many tabs and windows in one process (**Tilix**, GNOME Terminal) share one process
-id, so with several terminals open the extension cannot tell which shell is the focused one. For those,
-source the optional hook from `~/.bashrc`:
+When one window or process holds several shells (tabs, splits, or Tilix and GNOME Terminal, which run
+all their windows in one process), the extension cannot tell from `/proc` which one is focused. For
+those, source the optional hook from `~/.bashrc`:
 
 ```sh
 . /path/to/shell-integration/terminal-here.bash
 ```
 
-The hook uses VTE's focus reporting to tell the extension which shell has focus, and a marker file for
-terminals running a full-screen program (`claude`, `vim`...) that capture focus events themselves.
-Without the hook the extension falls back to the home directory when it cannot tell which terminal you
-are in.
+The hook uses the terminal's focus reporting (xterm mode 1004, supported by VTE terminals, kitty,
+WezTerm, foot, Ghostty, Alacritty...) to tell the extension which shell has focus, and a marker file
+for terminals running a full-screen program (`claude`, `vim`...) that capture focus events
+themselves. It needs `$XDG_RUNTIME_DIR` (set by systemd-logind in every graphical session) and stays
+off without it, on the Linux console and inside tmux or screen. Without the hook the extension uses
+the fallback directory (home by default) when it cannot tell which shell you are in.
 
 Recognised terminals: Tilix, kitty, Alacritty, WezTerm, foot, Ghostty, GNOME Terminal, Ptyxis,
-Console, Konsole, xterm, Terminator (`terminals.js`).
+Console, Konsole, xterm, Terminator, Xfce Terminal, MATE Terminal, urxvt (`terminals.js`). Other
+terminals that start in their parent's working directory work too when set as the default terminal.
+New terminals are started in a systemd scope of their own, like apps started from the shell.
 
 ## Install
 
@@ -46,13 +50,16 @@ remove it, or change this extension's shortcut in its preferences.
 ## Settings
 
 `gnome-extensions prefs terminal-here@hbenali.github.io`: shortcut, default terminal command (empty
-means the system default), fallback directory (empty means home).
+means GNOME's terminal setting if that program is installed, else `xdg-terminal-exec` or the first
+known terminal installed), fallback directory (an absolute path or `~/...`; empty means home).
 
 ## Limitations
 
-- Terminals running in a container or Flatpak, and Ptyxis (its shells are children of a host agent, not
-  of the window) cannot be inspected: they open in the fallback directory.
-- With several Tilix/GNOME Terminal terminals open and no shell hook, the directory is ambiguous and the
+- Terminals running in Flatpak, and shells inside a container (toolbox, distrobox), cannot be
+  inspected: they open in the fallback directory. A Flatpak terminal whose command is not on `PATH`
+  opens a new window of the same app instead.
+- Only the outermost shell is followed: a directory changed inside tmux, ssh or `sudo -i` is not.
+- With several shells in one window or process and no shell hook, the directory is ambiguous and the
   fallback is used. Only bash is covered by the hook.
 - With several terminals each running a full-screen program, the one that started its command most
   recently is chosen.
@@ -64,7 +71,8 @@ means the system default), fallback directory (empty means home).
 ## Development
 
 ```sh
-make test     # gjs -m tests/test.js, needs python3
+make test     # gjs -m tests/test.js, needs python3 and bash
+make e2e      # headless GNOME Shell run with real terminals, needs tilix and ptyxis
 make pack
 ```
 
