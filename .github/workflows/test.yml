@@ -1,0 +1,44 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install gjs, shellcheck and zip
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs gir1.2-glib-2.0 libglib2.0-bin shellcheck zip
+
+      - name: Unit tests
+        run: make test
+
+      - name: Shellcheck
+        run: shellcheck -s bash shell-integration/terminal-here.bash tests/e2e.sh
+
+      - name: Metadata and schema are valid
+        run: |
+          python3 -m json.tool terminal-here@hbenali.github.io/metadata.json > /dev/null
+          glib-compile-schemas --strict --dry-run terminal-here@hbenali.github.io/schemas
+
+      - name: Package ships every tracked extension file
+        run: |
+          make pack
+          diff <(unzip -Z1 dist/*.zip | sort) \
+               <(cd terminal-here@hbenali.github.io && git ls-files | sort)

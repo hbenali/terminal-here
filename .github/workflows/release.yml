@@ -1,0 +1,49 @@
+name: Release
+
+# A pushed X.Y.Z tag builds the extension zip and creates a DRAFT release with it and its
+# checksum. Publishing (notes, --draft=false) is done by hand: releases are immutable once
+# published, so the assets must be attached first.
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the draft release and upload its assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install gjs and zip
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs gir1.2-glib-2.0 libglib2.0-bin zip
+
+      - name: Tag matches metadata.json version-name
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("terminal-here@hbenali.github.io/metadata.json"))["version-name"])')
+          if [ "$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match version-name $version"
+            exit 1
+          fi
+
+      - name: Unit tests
+        run: make test
+
+      - name: Package
+        run: |
+          make pack
+          cd dist && sha256sum ./*.zip > SHA256SUMS
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Draft for $TAG" dist/*.zip dist/SHA256SUMS
