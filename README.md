@@ -37,6 +37,24 @@ New terminals are started in a systemd scope of their own, like apps started fro
 
 ## Install
 
+Quick install of the latest release for the current user, with curl:
+
+```sh
+curl -fsSLo /tmp/terminal-here.zip https://github.com/hbenali/terminal-here/releases/latest/download/terminal-here@hbenali.github.io.shell-extension.zip \
+  && gnome-extensions install --force /tmp/terminal-here.zip
+```
+
+or with wget:
+
+```sh
+wget -qO /tmp/terminal-here.zip https://github.com/hbenali/terminal-here/releases/latest/download/terminal-here@hbenali.github.io.shell-extension.zip \
+  && gnome-extensions install --force /tmp/terminal-here.zip
+```
+
+Each release also ships a `SHA256SUMS` file next to the zip to check the download against.
+
+From a checkout of this repository:
+
 ```sh
 make install          # builds dist/*.zip and installs it for the current user
 ```
